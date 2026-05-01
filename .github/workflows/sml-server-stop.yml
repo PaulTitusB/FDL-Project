@@ -1,0 +1,35 @@
+name: Stop SML Server
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.SML_CONTROL_ROLE_ARN }}
+          aws-region: us-west-2
+
+      - name: Get instance ID
+        id: instance
+        run: |
+          INSTANCE_ID=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=sml-server" \
+            --query "Reservations[0].Instances[0].InstanceId" \
+            --output text)
+          echo "id=$INSTANCE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Stop instance
+        run: aws ec2 stop-instances --instance-ids ${{ steps.instance.outputs.id }}
+
+      - name: Wait for stopped
+        run: |
+          aws ec2 wait instance-stopped --instance-ids ${{ steps.instance.outputs.id }}
+          echo "SML server is stopped"
